@@ -1,0 +1,15 @@
+[project]
+name = "iyou-ride"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "coincurve>=21.0.0",
+    "django>=5.2,<6.1",
+    "django-environ>=0.13.0",
+    "mozilla-django-oidc>=5.0.2",
+    "psycopg[binary]>=3.3.4",
+    "ruff>=0.15.17",
+    "whitenoise>=6.12.0",
+]

@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>iyou_ride // Local Diagnostic HUD</title>
+    <script src="https://unpkg.com/@noble/secp256k1@1.7.1/lib/index.js"></script>
+    <style>
+        body { font-family: monospace; background: #fafafa; color: #111; margin: 2rem; padding: 0; line-height: 1.5; }
+        header { border-bottom: 2px solid #111; padding-bottom: 1rem; margin-bottom: 2rem; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+        .card { background: #fff; border: 2px solid #111; padding: 1.5rem; margin-bottom: 1.5rem; box-shadow: 4px 4px 0px #111; }
+        .card h3 { margin-top: 0; border-bottom: 1px dashed #111; padding-bottom: 0.5rem; }
+        label { display: block; margin-top: 0.5rem; font-weight: bold; }
+        input, select, button { width: 100%; padding: 0.5rem; margin-top: 0.25rem; font-family: monospace; border: 1px solid #111; box-sizing: border-box; }
+        button { background: #111; color: #fff; cursor: pointer; font-weight: bold; margin-top: 1rem; }
+        button:hover { background: #333; }
+        pre { background: #000; color: #0f0; padding: 1rem; overflow-x: auto; font-size: 0.85rem; border-radius: 4px; max-height: 250px; white-space: pre-wrap; }
+        .badge { display: inline-block; padding: 0.25rem 0.5rem; background: #e0e0e0; font-size: 0.8rem; font-weight: bold; border: 1px solid #111; }
+        .badge.active { background: #22c55e; color: white; }
+        .action-btn { background: #2563eb; margin-top: 0.5rem; padding: 4px; font-size: 11px; width: auto; display: inline-block; color: white; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h2>iyou_ride // FUBER Protocol Workspace Console</h2>
+        <div>
+            <strong>Host Header Context:</strong> <code>{{ telemetry.geographic_scope.raw_host }}</code> |
+            <strong>Scope Isolation:</strong>
+            {% if telemetry.geographic_scope.is_localized %}
+                <span class="badge active">LOCALIZED</span> (Locality: <code>{{ telemetry.geographic_scope.locality }}</code>)
+            {% else %}
+                <span class="badge">GLOBAL BASELINE</span>
+            {% endif %}
+        </div>
+    </header>
+
+    <main class="grid">
+        <div>
+            <section class="card">
+                <h3>1. Inbound Ride Request (Kind 20260)</h3>
+                <form id="hailForm">
+                    <label>Rider Public Key Hex (secp256k1):</label>
+                    <input type="text" id="rider_pubkey" value="79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798">
+                    <label>Target Geohash Grid:</label>
+                    <input type="text" id="geohash" value="dp3wm">
+                    <label>Max Fare Limit (Sats):</label>
+                    <input type="number" id="max_fare" value="25000">
+                    <button type="button" onclick="submitMockHail()">Broadcast Ride Request</button>
+                </form>
+            </section>
+
+            <section class="card">
+                <h3>2. Inbound Driver Bid (Kind 20261)</h3>
+                <form id="bidForm">
+                    <label>Target Request Event ID:</label>
+                    <input type="text" id="target_request_id" placeholder="Will populate automatically upon request broadcast">
+                    <label>Driver Public Key Hex (secp256k1):</label>
+                    <input type="text" id="driver_pubkey" value="c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5">
+                    <label>Proposed Fare (Sats):</label>
+                    <input type="number" id="fare_sats" value="21500">
+                    <button type="button" onclick="submitMockBid()">Broadcast Driver Offer</button>
+                </form>
+            </section>
+
+            <section class="card" style="border-color: #dc2626;">
+                <h3 style="color: #dc2626;">3. Sovereign Cache Evacuation Hatch</h3>
+                <p>Simulates the offline "Sync to Home" button loop. Invokes the purge pipeline on Postgres securely via development session tokens.</p>
+                <button type="button" style="background: #dc2626;" onclick="triggerSovereignPurge()">Execute Archival & Wipe Cache</button>
+            </section>
+        </div>
+
+        <div>
+            <section class="card">
+                <h3>API Stream Response Terminal</h3>
+                <pre id="terminal">// Operations logs will stream here...</pre>
+            </section>
+
+            <section class="card">
+                <h3>Active Marketplace Diagnostics</h3>
+                <button type="button" style="background:#059669;" onclick="refreshLocalCacheView()">Poll Regional Cache State</button>
+                <div id="cacheDump" style="margin-top:1rem;"></div>
+            </section>
+        </div>
+    </main>
+
+    <script>
+        const terminal = document.getElementById('terminal');
+        function logToTerminal(ctx, data) {
+            terminal.innerText = `[${ctx}] -> ${JSON.stringify(data, null, 2)}`;
+        }
+
+        const KEYS = {
+            rider: {
+                priv: "0000000000000000000000000000000000000000000000000000000000000001",
+                pub: "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+            },
+            driver: {
+                priv: "0000000000000000000000000000000000000000000000000000000000000002",
+                pub: "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"
+            }
+        };
+
+        document.getElementById('rider_pubkey').value = KEYS.rider.pub;
+        document.getElementById('driver_pubkey').value = KEYS.driver.pub;
+
+        async function calculateNostrEventId(event) {
+            const serialized = JSON.stringify([
+                0,
+                event.pubkey.toLowerCase(),
+                event.created_at,
+                event.kind,
+                event.tags,
+                event.content
+            ]);
+            const encoder = new TextEncoder();
+            const data = encoder.encode(serialized);
+            const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+            return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+
+        async function signNostrEvent(event, privateKeyHex) {
+            const eventId = await calculateNostrEventId(event);
+            event.id = eventId;
+            const sigHex = await nobleSecp256k1.schnorr.sign(eventId, privateKeyHex);
+            event.sig = sigHex;
+            return event;
+        }
+
+        async function submitMockHail() {
+            let payload = {
+                "pubkey": KEYS.rider.pub,
+                "created_at": Math.floor(Date.now() / 1000),
+                "kind": 20260,
+                "tags": [
+                    ["g", document.getElementById('geohash').value],
+                    ["max_fare_sats", document.getElementById('max_fare').value]
+                ],
+                "content": "Authentic client hail request transaction payload token context."
+            };
+
+            payload = await signNostrEvent(payload, KEYS.rider.priv);
+
+            const res = await fetch('/api/nostr/ingest/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            logToTerminal("REAL_CRYPTO_HAIL_INGEST", data);
+            if (data.event_id) document.getElementById('target_request_id').value = data.event_id;
+            refreshLocalCacheView();
+        }
+
+        async function submitMockBid() {
+            const reqId = document.getElementById('target_request_id').value;
+            if (!reqId) {
+                alert("Select or broadcast an active ride request context target first.");
+                return;
+            }
+
+            let payload = {
+                "pubkey": KEYS.driver.pub,
+                "created_at": Math.floor(Date.now() / 1000),
+                "kind": 20261,
+                "tags": [
+                    ["e", reqId],
+                    ["fare_sats", document.getElementById('fare_sats').value],
+                    ["estimated_pickup_minutes", "5"]
+                ],
+                "content": "Authentic driver proposal parameter token contract."
+            };
+
+            payload = await signNostrEvent(payload, KEYS.driver.priv);
+
+            const res = await fetch('/api/nostr/ingest/', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await res.json();
+            logToTerminal("REAL_CRYPTO_BID_INGEST", data);
+            refreshLocalCacheView();
+        }
+
+        async function refreshLocalCacheView() {
+            const queryGeo = "{{ telemetry.geographic_scope.locality }}".trim() || "dp3";
+            const res = await fetch(`/api/marketplace/?geohash=${queryGeo}`);
+            const data = await res.json();
+
+            const dump = document.getElementById('cacheDump');
+            if (!data.requests || data.requests.length === 0) {
+                dump.innerHTML = '<em>No active matching requests tracked in this spatial geohash prefix boundary.</em>';
+                return;
+            }
+
+            let html = '<div>';
+            for (const r of data.requests) {
+                html += `<div style="border:1px solid #111; padding:10px; margin-bottom:10px;">`;
+                html += `<strong>Request:</strong> <code>${r.nostr_event_id.substring(0,8)}...</code><br>`;
+
+                const bidRes = await fetch(`/api/request/${r.nostr_event_id}/bids/`);
+                const bidData = await bidRes.json();
+
+                html += `<strong>Status Threshold:</strong> <span class="badge">${bidData.request_status}</span><br>`;
+
+                if (bidData.request_status === 'REQUESTED') {
+                    if (bidData.bids && bidData.bids.length > 0) {
+                        html += '<strong>Proposals available:</strong><ul>';
+                        bidData.bids.forEach(b => {
+                            html += `<li>Driver: <code>${b.driver_pubkey.substring(0,6)}</code> - ${b.fare_sats} sats `;
+                            html += `<button class="action-btn" onclick="executeAccept('${r.nostr_event_id}', '${b.bid_event_id}')">Accept Bid</button></li>`;
+                        });
+                        html += '</ul>';
+                    } else {
+                        html += '<em>Awaiting driver proposal streams...</em><br>';
+                    }
+                } else if (bidData.request_status === 'MATCHED') {
+                    html += `<strong>Trip Advancements:</strong><br>`;
+                    html += `<button class="action-btn" style="background:#d97706;" onclick="executeStep('${r.nostr_event_id}', 'pickup', '${r.rider_pubkey}')">Rider Confirm Pickup</button> `;
+                    html += `<button class="action-btn" style="background:#d97706;" onclick="executeStep('${r.nostr_event_id}', 'pickup', 'bbbb000000000000000000000000000000000000000000000000000000000002')">Driver Confirm Pickup</button>`;
+                } else if (bidData.request_status === 'ACTIVE') {
+                    html += `<strong>Trip active:</strong><br>`;
+                    html += `<button class="action-btn" style="background:#7c3aed;" onclick="executeStep('${r.nostr_event_id}', 'complete', '')">Arrive & Complete Journey</button>`;
+                } else if (bidData.request_status === 'COMPLETED') {
+                    html += `<span style="color:#059669;">✔ Journey successfully completed. Execution tree locked for offline archival sync.</span>`;
+                }
+                html += `</div>`;
+            }
+            html += '</div>';
+            dump.innerHTML = html;
+        }
+
+        async function executeAccept(reqId, bidId) {
+            const res = await fetch(`/api/request/${reqId}/accept/`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ "bid_id": bidId })
+            });
+            logToTerminal("MATCH_FINALIZATION", await res.json());
+            refreshLocalCacheView();
+        }
+
+        async function executeStep(reqId, action, actor) {
+            const res = await fetch(`/api/session/${reqId}/step/`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ "action": action, "pubkey": actor })
+            });
+            logToTerminal("LIFECYCLE_TRANSITION", await res.json());
+            refreshLocalCacheView();
+        }
+
+        async function triggerSovereignPurge() {
+            const res = await fetch('/api/dev/purge/', { method: 'POST' });
+            const data = await res.json();
+            logToTerminal("SOVEREIGN_PURGE_OUTPUT", data);
+            refreshLocalCacheView();
+        }
+
+        let eventSource = null;
+
+        function initializeRealTimeStream() {
+            if (eventSource) {
+                eventSource.close();
+            }
+
+            const zone = document.getElementById('geohash').value || "dp3wm";
+            eventSource = new EventSource(`/api/marketplace/stream/?geohash=${zone.substring(0,3)}`);
+
+            eventSource.onmessage = function(event) {
+                const payload = JSON.parse(event.data);
+
+                if (payload.event !== 'connected') {
+                    terminal.innerText = `[LIVE_STREAM_PUSH] -> ${JSON.stringify(payload, null, 2)}\n` + terminal.innerText;
+                    refreshLocalCacheView();
+                } else {
+                    console.log("SSE Pipeline Connection Confirmed:", payload.message);
+                }
+            };
+
+            eventSource.onerror = function() {
+                console.log("SSE Connection dropped or timed out. Relinking automatically...");
+            };
+        }
+
+        window.addEventListener('DOMContentLoaded', (event) => {
+            initializeRealTimeStream();
+            refreshLocalCacheView();
+        });
+    </script>
+</body>
+</html>
