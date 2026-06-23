@@ -5,9 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>iyou_ride // Local Diagnostic HUD</title>
     <script src="https://unpkg.com/@noble/secp256k1@1.7.1/lib/index.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
     <style>
-        body { font-family: monospace; background: #fafafa; color: #111; margin: 2rem; padding: 0; line-height: 1.5; }
-        header { border-bottom: 2px solid #111; padding-bottom: 1rem; margin-bottom: 2rem; }
+        body { font-family: monospace; background: #fafafa; color: #111; margin: 0; padding: 0; line-height: 1.5; }
+        #appHeader { border-bottom: 2px solid #111; padding-bottom: 1rem; margin-bottom: 2rem; }
+        .app-content { padding: 2rem; }
         .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
         .card { background: #fff; border: 2px solid #111; padding: 1.5rem; margin-bottom: 1.5rem; box-shadow: 4px 4px 0px #111; }
         .card h3 { margin-top: 0; border-bottom: 1px dashed #111; padding-bottom: 0.5rem; }
@@ -23,7 +25,10 @@
 </head>
 <body>
 
-    <header>
+    {% include 'includes/_ecosystem_bar.html' %}
+    {% include 'includes/_standard_header.html' %}
+
+    <header id="appHeader">
         <h2>iyou_ride // FUBER Protocol Workspace Console</h2>
         <div>
             <strong>Host Header Context:</strong> <code>{{ telemetry.geographic_scope.raw_host }}</code> |
@@ -36,7 +41,7 @@
         </div>
     </header>
 
-    <main class="grid">
+    <main class="grid app-content">
         <div>
             <section class="card">
                 <h3>1. Inbound Ride Request (Kind 20260)</h3>

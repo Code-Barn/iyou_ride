@@ -29,6 +29,7 @@ SECRET_KEY = env('SECRET_KEY', default='django-insecure-iyou-ride-dev-token-9001
 DEBUG = env('DEBUG')
 ALLOWED_HOSTS = env.list('ALLOWED_HOSTS')
 
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
@@ -76,6 +77,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'core.context_processors.app_name_prefix',
             ],
         },
     },
@@ -113,8 +115,13 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
-SESSION_COOKIE_NAME = 'rider_sessionid'
-CSRF_COOKIE_NAME = 'rider_csrftoken'
+APP_NAME_PREFIX = env.str('APP_NAME_PREFIX', default='ride')
+SESSION_COOKIE_NAME = f'{APP_NAME_PREFIX}_sessionid'
+CSRF_COOKIE_NAME = f'{APP_NAME_PREFIX}_csrftoken'
+SESSION_COOKIE_SECURE = True
+CSRF_COOKIE_SECURE = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+SESSION_TRUSTED_ORIGINS = [f"https://{APP_NAME_PREFIX}.iyou.me"]
 
 STATIC_URL = 'static/'
 STATIC_ROOT = os.path.join(BASE_DIR, 'staticfiles')
@@ -131,15 +138,22 @@ AUTHENTICATION_BACKENDS = (
     'core.auth.MyOIDCAuthenticationBackend',
 )
 
+# IDP base URLs for endpoint construction
+IDP_BASE_INTERNAL_URL = env.str('IDP_BASE_INTERNAL_URL', default='http://iyou-idp.identity.svc.cluster.local:8000')
+IDP_BASE_PUBLIC_URL = env.str('IDP_BASE_PUBLIC_URL', default='https://iyou.me')
+
+# OIDC Relying Party — all values purely from environment
+OIDC_RP_CLIENT_ID = env.str('OIDC_RP_CLIENT_ID')
+OIDC_RP_CLIENT_SECRET = env.str('OIDC_RP_CLIENT_SECRET')
 OIDC_RP_SIGN_ALGO = 'RS256'
-OIDC_OP_AUTHORIZATION_ENDPOINT = env('OIDC_OP_AUTHORIZATION_ENDPOINT', default='https://idp.iyou.me/oauth/authorize/')
-OIDC_OP_TOKEN_ENDPOINT = env('OIDC_OP_TOKEN_ENDPOINT', default='https://idp.iyou.me/oauth/token/')
-OIDC_OP_USER_ENDPOINT = env('OIDC_OP_USER_ENDPOINT', default='https://idp.iyou.me/oauth/userinfo/')
-OIDC_OP_JWKS_ENDPOINT = env('OIDC_OP_JWKS_ENDPOINT', default='https://idp.iyou.me/oauth/jwks/')
+OIDC_RP_CALLBACK_URL = env.str('OIDC_RP_CALLBACK_URL')
 
-OIDC_RP_CLIENT_ID = env('OIDC_RP_CLIENT_ID', default='iyou_ride_client_id')
-OIDC_RP_CLIENT_SECRET = env('OIDC_RP_CLIENT_SECRET', default='mock_secret')
+OIDC_OP_AUTHORIZATION_ENDPOINT = f'{IDP_BASE_PUBLIC_URL}/openid/authorize/'
+OIDC_OP_TOKEN_ENDPOINT = f'{IDP_BASE_INTERNAL_URL}/openid/token/'
+OIDC_OP_USER_ENDPOINT = f'{IDP_BASE_INTERNAL_URL}/openid/userinfo/'
+OIDC_OP_JWKS_ENDPOINT = f'{IDP_BASE_INTERNAL_URL}/openid/jwks/'
 
+LOGIN_URL = 'oidc_authentication_init'
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/'
 
