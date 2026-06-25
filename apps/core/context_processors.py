@@ -1,7 +1,9 @@
 from django.conf import settings
 
 
-def app_name_prefix(request):
+def satellite_urls(request):
+    raw = settings.APP_NAME_PREFIX
+    prefix = raw.removeprefix("iyou-") if raw else "ride"
     return {
-        'app_name_prefix': settings.APP_NAME_PREFIX,
+        "app_prefix": prefix,
     }
