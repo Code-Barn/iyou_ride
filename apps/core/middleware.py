@@ -1,4 +1,22 @@
 
+from .auth_pkce import prune_expired_verifiers
+
+
+class PKCEVerifierPruneMiddleware:
+    """
+    Scavenges expired PKCE code_verifier entries from the session
+    on every request to prevent session bloat and replay attacks.
+    """
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if hasattr(request, 'session') and request.session:
+            prune_expired_verifiers(request.session)
+        response = self.get_response(request)
+        return response
+
+
 class GeographicRoutingMiddleware:
     """
     Parses incoming HTTP_HOST components from right-to-left to dynamically

@@ -56,6 +56,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
+    'core.middleware.PKCEVerifierPruneMiddleware',
     'core.middleware.GeographicRoutingMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -156,6 +157,11 @@ OIDC_OP_JWKS_ENDPOINT = f'{IDP_BASE_INTERNAL_URL}/openid/jwks/'
 LOGIN_URL = 'oidc_authentication_init'
 LOGIN_REDIRECT_URL = '/'
 LOGOUT_REDIRECT_URL = '/'
+
+# PKCE defense-in-depth
+PKCE_CODE_VERIFIER_LENGTH = 64
+PKCE_CODE_CHALLENGE_METHOD = 'S256'
+PKCE_VERIFIER_TTL_SECONDS = 600
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field

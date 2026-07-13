@@ -108,6 +108,99 @@ class SovereignPurgePipelineTests(TestCase):
         self.assertEqual(ActiveRideSession.objects.count(), 0)
 
 
+class PKCEAuthTests(TestCase):
+    def test_generate_code_verifier_default_length(self):
+        from core.auth_pkce import generate_code_verifier, CODE_VERIFIER_LENGTH
+        v = generate_code_verifier()
+        self.assertEqual(len(v), CODE_VERIFIER_LENGTH)
+
+    def test_generate_code_verifier_custom_length(self):
+        from core.auth_pkce import generate_code_verifier
+        v = generate_code_verifier(86)
+        self.assertEqual(len(v), 86)
+
+    def test_generate_code_verifier_rejects_out_of_range(self):
+        from core.auth_pkce import generate_code_verifier
+        with self.assertRaises(ValueError):
+            generate_code_verifier(10)
+        with self.assertRaises(ValueError):
+            generate_code_verifier(200)
+
+    def test_compute_code_challenge_s256(self):
+        from core.auth_pkce import compute_code_challenge
+        v = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+        c = compute_code_challenge(v, "S256")
+        self.assertIsInstance(c, str)
+        self.assertNotEqual(c, v)
+        # deterministic: same verifier always produces same challenge
+        self.assertEqual(compute_code_challenge(v, "S256"), c)
+
+    def test_compute_code_challenge_plain(self):
+        from core.auth_pkce import compute_code_challenge
+        v = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
+        c = compute_code_challenge(v, "plain")
+        self.assertEqual(c, v)
+
+    def test_compute_code_challenge_rejects_unknown_method(self):
+        from core.auth_pkce import compute_code_challenge
+        with self.assertRaises(ValueError):
+            compute_code_challenge("verifier", "invalid")
+
+    def test_generate_pkce_pair_produces_valid_pair(self):
+        from core.auth_pkce import generate_pkce_pair, verify_pkce, compute_code_challenge
+        verifier, challenge = generate_pkce_pair()
+        self.assertEqual(len(verifier), 64)
+        self.assertEqual(challenge, compute_code_challenge(verifier))
+        self.assertTrue(verify_pkce(verifier, challenge))
+
+    def test_verify_pkce_rejects_wrong_verifier(self):
+        from core.auth_pkce import generate_pkce_pair, verify_pkce
+        verifier, challenge = generate_pkce_pair()
+        self.assertFalse(verify_pkce("wrong-verifier", challenge))
+
+    def test_prune_expired_verifiers_removes_stale(self):
+        from core.auth_pkce import prune_expired_verifiers, VERIFIER_TTL_SECONDS
+        now = 1_000_000
+        session = {
+            "oidc_states": {
+                "state-old": {"nonce": "n1", "added_on": 0, "code_verifier": "v1"},
+                "state-fresh": {"nonce": "n2", "added_on": now, "code_verifier": "v2"},
+            }
+        }
+        prune_expired_verifiers(session, now=now + 100)
+        self.assertNotIn("state-old", session["oidc_states"])
+        self.assertIn("state-fresh", session["oidc_states"])
+
+    def test_prune_expired_verifiers_handles_missing_states(self):
+        from core.auth_pkce import prune_expired_verifiers
+        session = {}
+        prune_expired_verifiers(session)
+        self.assertEqual(session, {})
+
+    def test_prune_expired_verifiers_receives_list_quietly(self):
+        from core.auth_pkce import prune_expired_verifiers
+        session = {"oidc_states": ["not", "a", "dict"]}
+        prune_expired_verifiers(session)
+        self.assertEqual(session["oidc_states"], ["not", "a", "dict"])
+
+    def test_oidc_init_view_returns_302_with_pkce_params(self):
+        from unittest.mock import patch
+        response = self.client.get(reverse("oidc_authentication_init"))
+        self.assertEqual(response.status_code, 302)
+        redirect_url = response["Location"]
+        self.assertIn("code_challenge=", redirect_url)
+        self.assertIn("code_challenge_method=S256", redirect_url)
+        self.assertIn("state=", redirect_url)
+        self.assertIn("nonce=", redirect_url)
+
+    def test_oidc_init_view_sets_session_state(self):
+        self.client.get(reverse("oidc_authentication_init"))
+        session = self.client.session
+        self.assertIn("oidc_states", session)
+        self.assertIsInstance(session["oidc_states"], dict)
+        self.assertGreater(len(session["oidc_states"]), 0)
+
+
 class EcosystemIdentityProfileTests(TestCase):
     def test_oidc_backend_creates_valid_sovereign_profile_records(self):
         backend = MyOIDCAuthenticationBackend()
