@@ -30,6 +30,7 @@ DEBUG = env('DEBUG')
 ALLOWED_HOSTS = env.list('ALLOWED_HOSTS')
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+USE_X_FORWARDED_HOST = True
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
@@ -135,8 +136,10 @@ STORAGES = {
     },
 }
 
+SESSION_ENGINE = "django.contrib.sessions.backends.signed_cookies"
+
 AUTHENTICATION_BACKENDS = (
-    'core.auth.MyOIDCAuthenticationBackend',
+    'core.auth.PKCEAuthenticationBackend',
 )
 
 # IDP base URLs for endpoint construction
@@ -145,9 +148,9 @@ IDP_BASE_PUBLIC_URL = env.str('IDP_BASE_PUBLIC_URL', default='https://iyou.me')
 
 # OIDC Relying Party — all values purely from environment
 OIDC_RP_CLIENT_ID = env.str('OIDC_RP_CLIENT_ID')
-OIDC_RP_CLIENT_SECRET = env.str('OIDC_RP_CLIENT_SECRET')
 OIDC_RP_SIGN_ALGO = 'RS256'
 OIDC_RP_CALLBACK_URL = env.str('OIDC_RP_CALLBACK_URL')
+OIDC_RP_SCOPES = "openid profile email"
 
 OIDC_OP_AUTHORIZATION_ENDPOINT = f'{IDP_BASE_PUBLIC_URL}/openid/authorize/'
 OIDC_OP_TOKEN_ENDPOINT = f'{IDP_BASE_INTERNAL_URL}/openid/token/'
@@ -156,7 +159,11 @@ OIDC_OP_JWKS_ENDPOINT = f'{IDP_BASE_INTERNAL_URL}/openid/jwks/'
 
 LOGIN_URL = 'oidc_authentication_init'
 LOGIN_REDIRECT_URL = '/'
+LOGIN_REDIRECT_URL_FAILURE = '/'
 LOGOUT_REDIRECT_URL = '/'
+OIDC_AUTHENTICATION_CALLBACK_URL = "oidc_authentication_callback"
+
+ADMIN_DID = env.str("ADMIN_DID", default="")
 
 # PKCE defense-in-depth
 PKCE_CODE_VERIFIER_LENGTH = 64

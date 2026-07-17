@@ -18,7 +18,7 @@ RUN uv sync --no-dev --frozen
 
 COPY . .
 
-RUN OIDC_RP_CLIENT_ID=builder OIDC_RP_CLIENT_SECRET=builder OIDC_RP_CALLBACK_URL=builder \
+RUN OIDC_RP_CLIENT_ID=builder OIDC_RP_CALLBACK_URL=builder \
     uv run python manage.py collectstatic --noinput
 
 FROM python:3.10-slim

@@ -3,7 +3,7 @@ from io import StringIO
 from django.test import TestCase, Client
 from django.urls import reverse
 from django.core.management import call_command
-from core.auth import MyOIDCAuthenticationBackend
+from core.auth import PKCEAuthenticationBackend
 from .models import RideRequest, RideBid, ActiveRideSession
 
 
@@ -159,7 +159,7 @@ class PKCEAuthTests(TestCase):
         self.assertFalse(verify_pkce("wrong-verifier", challenge))
 
     def test_prune_expired_verifiers_removes_stale(self):
-        from core.auth_pkce import prune_expired_verifiers, VERIFIER_TTL_SECONDS
+        from core.auth_pkce import prune_expired_verifiers
         now = 1_000_000
         session = {
             "oidc_states": {
@@ -184,7 +184,6 @@ class PKCEAuthTests(TestCase):
         self.assertEqual(session["oidc_states"], ["not", "a", "dict"])
 
     def test_oidc_init_view_returns_302_with_pkce_params(self):
-        from unittest.mock import patch
         response = self.client.get(reverse("oidc_authentication_init"))
         self.assertEqual(response.status_code, 302)
         redirect_url = response["Location"]
@@ -203,15 +202,15 @@ class PKCEAuthTests(TestCase):
 
 class EcosystemIdentityProfileTests(TestCase):
     def test_oidc_backend_creates_valid_sovereign_profile_records(self):
-        backend = MyOIDCAuthenticationBackend()
-        mock_claims = {
+        backend = PKCEAuthenticationBackend()
+        mock_user_info = {
             "sub": "did:key:z6Mkmockdidstringvalue9001",
             "email": "citizen@example.me",
             "nostr_pubkey": "cccc000000000000000000000000000000000000000000000000000000000003",
             "is_driver": True
         }
 
-        user = backend.create_user(mock_claims)
+        user = backend._get_or_create_user(mock_user_info)
 
         self.assertIsNotNone(user)
         self.assertFalse(user.has_usable_password())
