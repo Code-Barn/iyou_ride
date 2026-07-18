@@ -3,7 +3,7 @@ import logging
 import requests
 from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.contrib.auth.backends import BaseBackend
+from django.contrib.auth.backends import ModelBackend
 from django.urls import reverse
 from mozilla_django_oidc.utils import absolutify
 
@@ -26,7 +26,7 @@ def evaluate_sovereign_admin_posture(user):
     return user
 
 
-class PKCEAuthenticationBackend(BaseBackend):
+class PKCEAuthenticationBackend(ModelBackend):
     """Public PKCE-only backend -- no OIDC_RP_CLIENT_SECRET required.
 
     Inherits from django.contrib.auth.Backend to avoid
