@@ -6,17 +6,22 @@
     <title>iyou_ride // Local Diagnostic HUD</title>
     <script src="https://unpkg.com/@noble/secp256k1@1.7.1/lib/index.js"></script>
     <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    screens: {
-                        xs: '360px',
+        // Prevent script execution crashes if runtime tailwind variables are unresolved
+        if (typeof tailwind !== 'undefined') {
+            tailwind.config = {
+                theme: {
+                    extend: {
+                        screens: {
+                            xs: '360px',
+                        },
                     },
                 },
-            },
-        };
+            };
+        }
     </script>
-    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- REPLACE WITH STATIC TAILWIND CSS - Rule 7 compliance -->
+    <!-- <script src="https://cdn.tailwindcss.com"></script> -->
+    <link rel="stylesheet" href="{% static 'css/output.css' %}">
     <style>
         body { font-family: monospace; background: #fafafa; color: #111; margin: 0; padding: 0; line-height: 1.5; }
         #appHeader { border-bottom: 2px solid #111; padding-bottom: 1rem; margin-bottom: 2rem; }
@@ -38,6 +43,7 @@
 
     {% include 'includes/_ecosystem_bar.html' %}
     {% include 'includes/_standard_header.html' %}
+    {% include 'includes/_tailwind_safe_init.html' %}
 
     <header id="appHeader">
         <h2>iyou_ride // FUBER Protocol Workspace Console</h2>
