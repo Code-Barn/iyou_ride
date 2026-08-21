@@ -26,3 +26,6 @@ staticfiles/
 
 # Ruff
 .ruff_cache/
+
+# Node
+node_modules/
