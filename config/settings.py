@@ -63,6 +63,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    'core.views_oidc.SilentSSOMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -148,6 +149,10 @@ AUTHENTICATION_BACKENDS = (
 # IDP base URLs for endpoint construction
 IDP_BASE_INTERNAL_URL = env.str('IDP_BASE_INTERNAL_URL', default='http://iyou-idp.identity.svc.cluster.local:8000')
 IDP_BASE_PUBLIC_URL = env.str('IDP_BASE_PUBLIC_URL', default='https://iyou.me')
+
+# Federated logout redirect & loop-safe prompt=none silent SSO defaults
+IDP_LOGOUT_RETURN_URL = env.str("IDP_LOGOUT_RETURN_URL", default="/")
+SSO_SILENT_ENABLED = env.bool("SSO_SILENT_ENABLED", default=True)
 
 # OIDC Relying Party — all values purely from environment
 OIDC_RP_CLIENT_ID = env.str('OIDC_RP_CLIENT_ID')
